@@ -75,6 +75,9 @@ const sync = createSyncController({
   onDataApplied: () => {
     if (canAutoRender()) renderApp();
     else pendingSyncRender = true;
+    // Data cloud bisa tiba setelah pemeriksaan awal saat aplikasi dibuka;
+    // periksa lagi pengingat restok begitu data hasil sinkron diterapkan.
+    setTimeout(maybeShowRestockNotice, 900);
   },
 });
 
@@ -2856,8 +2859,18 @@ function maybeShowRestockNotice() {
   }
 }
 
+let swRefreshing = false;
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  // Bila versi baru mengambil alih (controllerchange), muat ulang sekali agar
+  // halaman yang masih memakai aset lama langsung memakai versi terbaru.
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || swRefreshing) return;
+    swRefreshing = true;
+    location.reload();
+  });
   navigator.serviceWorker.register('./sw.js').catch((err) => {
     console.warn('Service worker gagal didaftarkan:', err);
   });
@@ -2879,7 +2892,9 @@ function init() {
     if (st.configured && st.signedIn && st.online) sync.syncNow({ reason: 'startup' });
   }, 700);
   // Pengingat stok menipis/habis: tampil sekali sehari saat aplikasi dibuka.
+  // Pemeriksaan kedua menjadi cadangan bila sinkronisasi awal masih berjalan.
   setTimeout(maybeShowRestockNotice, 1300);
+  setTimeout(maybeShowRestockNotice, 4200);
 }
 
 init();
