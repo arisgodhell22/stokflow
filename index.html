@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>StokFlow — Manajemen Persediaan</title>
+  <meta name="description" content="StokFlow adalah aplikasi manajemen persediaan barang yang bekerja 100% offline di perangkat Anda. Catat barang masuk, keluar, stok opname, dan pantau stok kapan saja.">
+  <meta name="application-name" content="StokFlow">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="StokFlow">
+  <meta name="theme-color" content="#0f2a21">
+  <meta name="color-scheme" content="light">
+  <meta name="format-detection" content="telephone=no">
+
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="./assets/icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" sizes="180x180">
+  <link rel="preload" href="./assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./assets/css/styles.css">
+</head>
+<body>
+  <a class="sr-only" href="#view">Lewati ke konten utama</a>
+
+  <div class="app-shell">
+    <div id="sidebar-root"></div>
+    <div class="sidebar-overlay" data-action="close-sidebar" aria-hidden="true"></div>
+    <div class="app-main">
+      <div id="topbar-root"></div>
+      <main id="view" class="view" tabindex="-1">
+        <noscript>
+          <div class="card" style="padding:32px;text-align:center;max-width:560px;margin:40px auto">
+            <h2 style="margin-bottom:8px">JavaScript diperlukan</h2>
+            <p style="color:#6d7b74;line-height:1.6">StokFlow membutuhkan JavaScript untuk berjalan. Aktifkan JavaScript di browser Anda, lalu muat ulang halaman ini.</p>
+          </div>
+        </noscript>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast-root" class="toast-root" role="status" aria-live="polite" aria-atomic="false"></div>
+  <div id="modal-root"></div>
+  <div id="print-root"></div>
+
+  <script type="module" src="./assets/js/app.js"></script>
+</body>
+</html>
