@@ -7,9 +7,10 @@ import {
   cleanBarcode, code128Bars, code128SVG,
 } from '../assets/js/barcode.js';
 import {
-  createInventoryStore, buildReport, normaliseBackupPayload, txDelta, txParty, TX_LABEL,
-  STORAGE_KEY,
+  createInventoryStore, buildReport, buildProfitReport, buildDeadStock, normaliseBackupPayload,
+  txDelta, txParty, TX_LABEL, STORAGE_KEY,
 } from '../assets/js/store.js';
+import { backupStatusInfo } from '../assets/js/views.js';
 import {
   toISODate, addDays, formatQty, formatCurrency, stockStatus, toCSV, roundQty, deburrSearch,
 } from '../assets/js/utils.js';
@@ -479,6 +480,116 @@ test('laporan: transaksi batal dan tanggal tidak valid diabaikan', () => {
   assert.equal(report.summary.count, 2); // saldo awal + keluar (masuk sudah batal)
   assert.equal(report.summary.totalOut, 4);
   assert.equal(report.rows[0].opening + report.rows[0].inQty - report.rows[0].outQty + report.rows[0].adjQty, 6);
+});
+
+test('laporan laba kotor: memakai snapshot harga saat transaksi & mengabaikan transaksi batal', () => {
+  const { store } = emptyStore();
+  const item = makeItem(store, { code: 'TST-001', cost: 1000, price: 1500 }, 10);
+  const today = toISODate();
+  const yesterday = addDays(today, -1);
+
+  const out1 = store.recordTransaction({ type: 'out', itemId: item.id, qty: 2, date: yesterday });
+  assert.equal(out1.costPrice, 1000);
+  assert.equal(out1.sellPrice, 1500);
+
+  // Harga barang berubah setelah penjualan: laporan tetap memakai harga saat transaksi.
+  store.updateItem(item.id, { ...item, cost: 4000, price: 9000 });
+  store.recordTransaction({ type: 'out', itemId: item.id, qty: 1, date: today });
+  const voided = store.recordTransaction({ type: 'out', itemId: item.id, qty: 3, date: today });
+  store.voidTransaction(voided.id);
+  store.recordTransaction({ type: 'in', itemId: item.id, qty: 5, date: today }); // bukan penjualan
+
+  const all = buildProfitReport(store.getState(), '', '');
+  assert.equal(all.count, 2);
+  assert.equal(all.units, 3);
+  assert.equal(all.revenue, 2 * 1500 + 1 * 9000);
+  assert.equal(all.cogs, 2 * 1000 + 1 * 4000);
+  assert.equal(all.profit, 6000);
+  assert.equal(all.margin, 50);
+
+  const onlyToday = buildProfitReport(store.getState(), today, today);
+  assert.equal(onlyToday.count, 1);
+  assert.equal(onlyToday.revenue, 9000);
+  assert.equal(onlyToday.profit, 5000);
+
+  const none = buildProfitReport(store.getState(), '2030-01-01', '2030-12-31');
+  assert.equal(none.count, 0);
+  assert.equal(none.profit, 0);
+  assert.equal(none.margin, 0);
+});
+
+test('laporan laba kotor: transaksi lama tanpa snapshot memakai harga barang saat ini', () => {
+  const { store } = emptyStore();
+  const item = makeItem(store, { code: 'TST-002', cost: 2000, price: 3500 }, 5);
+  store.recordTransaction({ type: 'out', itemId: item.id, qty: 2, date: toISODate() });
+  const state = store.getState();
+  for (const tx of state.transactions) { delete tx.costPrice; delete tx.sellPrice; }
+
+  const report = buildProfitReport(state, '', '');
+  assert.equal(report.revenue, 7000);
+  assert.equal(report.cogs, 4000);
+  assert.equal(report.profit, 3000);
+});
+
+test('barang lambat laku: stok tersisa tanpa barang keluar dalam 30/60/90 hari', () => {
+  const { store } = emptyStore();
+  const today = toISODate();
+  const laku = makeItem(store, { code: 'TST-001', name: 'Laku', cost: 1000 }, 5);
+  const lambat = makeItem(store, { code: 'TST-002', name: 'Lambat 45', cost: 2000 }, 4);
+  const belum = makeItem(store, { code: 'TST-003', name: 'Belum Laku', cost: 500 }, 3);
+  const lambat90 = makeItem(store, { code: 'TST-005', name: 'Lambat 75', cost: 300 }, 2);
+  makeItem(store, { code: 'TST-004', name: 'Stok Habis', cost: 10000 }, 0);
+
+  store.recordTransaction({ type: 'out', itemId: laku.id, qty: 1, date: addDays(today, -5) });
+  store.recordTransaction({ type: 'out', itemId: lambat.id, qty: 1, date: addDays(today, -45) });
+  store.recordTransaction({ type: 'out', itemId: lambat90.id, qty: 1, date: addDays(today, -75) });
+  // Transaksi keluar yang dibatalkan tidak dihitung sebagai pergerakan.
+  const batal = store.recordTransaction({ type: 'out', itemId: lambat.id, qty: 1, date: addDays(today, -2) });
+  store.voidTransaction(batal.id);
+
+  const d30 = buildDeadStock(store.getState(), 30, today);
+  assert.deepEqual(d30.rows.map((r) => r.item.code), ['TST-002', 'TST-003', 'TST-005']);
+  assert.equal(d30.cutoff, addDays(today, -29));
+  assert.equal(d30.rows[0].daysSince, 45);
+  assert.equal(d30.rows[0].lastOutDate, addDays(today, -45));
+  assert.equal(d30.rows[1].lastOutDate, null);
+  assert.equal(d30.rows[1].daysSince, null);
+  assert.equal(d30.totalUnits, 7); // 3 + 3 + 1
+  assert.equal(d30.totalValue, 3 * 2000 + 3 * 500 + 1 * 300);
+
+  const d60 = buildDeadStock(store.getState(), 60, today);
+  assert.deepEqual(d60.rows.map((r) => r.item.code), ['TST-003', 'TST-005']);
+  assert.equal(d60.totalUnits, 4);
+  assert.equal(d60.totalValue, 3 * 500 + 1 * 300);
+
+  const d90 = buildDeadStock(store.getState(), 90, today);
+  assert.deepEqual(d90.rows.map((r) => r.item.code), ['TST-003']);
+  assert.equal(d90.totalUnits, 3);
+  assert.equal(d90.totalValue, 1500);
+});
+
+test('pengingat backup: jatuh tempo bila belum pernah atau sudah 7 hari', () => {
+  const now = new Date('2026-08-20T10:00:00.000Z');
+  const never = backupStatusInfo({ lastBackupAt: null }, now);
+  assert.equal(never.overdue, true);
+  assert.equal(never.never, true);
+  assert.equal(never.days, null);
+  assert.ok(never.message.length > 0);
+
+  const fresh = backupStatusInfo({ lastBackupAt: new Date(now.getTime() - 3 * 86400000).toISOString() }, now);
+  assert.equal(fresh.overdue, false);
+  assert.equal(fresh.days, 3);
+  assert.equal(fresh.message, '');
+
+  const almost = backupStatusInfo({ lastBackupAt: new Date(now.getTime() - 6.5 * 86400000).toISOString() }, now);
+  assert.equal(almost.overdue, false);
+  assert.equal(almost.days, 6);
+
+  const due = backupStatusInfo({ lastBackupAt: new Date(now.getTime() - 7 * 86400000).toISOString() }, now);
+  assert.equal(due.overdue, true);
+  assert.equal(due.never, false);
+  assert.equal(due.days, 7);
+  assert.match(due.message, /7 hari/);
 });
 
 /* ---------------- Backup, reset, pengaturan ---------------- */

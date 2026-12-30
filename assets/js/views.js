@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { TX_LABEL, txDelta, txParty, buildReport } from './store.js';
+import { TX_LABEL, txDelta, txParty, buildReport, buildProfitReport, buildDeadStock } from './store.js';
 import {
   escapeHTML as esc, formatQty, formatCurrency, formatCompactCurrency, formatSignedQty,
   formatDate, formatDayShort, formatRelative, formatPercent, formatDateRange,
@@ -680,6 +680,7 @@ export function viewTransactions({ state, ui }) {
   const sumAdj = active.filter((t) => t.type === 'adjust').reduce((s, t) => s + t.qty, 0);
 
   const actions = `
+    <button type="button" class="btn btn-secondary" data-action="open-opname" title="Hitung stok fisik dengan scan barcode beruntun">${icon('scan', 17)}Stok Opname</button>
     <button type="button" class="btn btn-secondary" data-action="open-tx-modal" data-type="adjust">${icon('sliders', 17)}Penyesuaian</button>
     <button type="button" class="btn btn-outline-warm" data-action="open-tx-modal" data-type="out">${icon('arrow-up-right', 17)}Barang Keluar</button>
     <button type="button" class="btn btn-primary" data-action="open-tx-modal" data-type="in">${icon('arrow-down-left', 18)}Barang Masuk</button>`;
@@ -1100,6 +1101,77 @@ export function viewReports({ state, ui }) {
       </table>
     </div>`;
 
+  const profit = buildProfitReport(state, reportUi.from, reportUi.to);
+  const profitCard = `
+    <section class="card report-profit-card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="section-icon tone-mint">${icon('trending-up', 19)}</span>
+          <div>
+            <h2>Laba kotor penjualan</h2>
+            <p>Perkiraan dari transaksi barang keluar pada ${esc(rangeLabel.toLowerCase())}.</p>
+          </div>
+        </div>
+        <span class="count-pill">${profit.count} transaksi keluar</span>
+      </div>
+      <div class="profit-grid">
+        <div class="profit-cell">
+          <span>Pendapatan</span>
+          <strong>${esc(formatCurrency(profit.revenue))}</strong>
+          <small>${formatQty(profit.units)} unit terjual</small>
+        </div>
+        <div class="profit-cell">
+          <span>Modal barang terjual (HPP)</span>
+          <strong>${esc(formatCurrency(profit.cogs))}</strong>
+          <small>Harga beli tercatat per unit</small>
+        </div>
+        <div class="profit-cell profit-highlight${profit.profit < 0 ? ' is-negative' : ''}">
+          <span>Laba kotor</span>
+          <strong>${esc(formatCurrency(profit.profit))}</strong>
+          <small>Margin ${formatPercent(profit.margin, 1)}</small>
+        </div>
+      </div>
+      <p class="report-hint">${icon('info', 15)} Dihitung dari harga beli &amp; harga jual barang saat transaksi dicatat.</p>
+    </section>`;
+
+  const deadDays = [30, 60, 90].includes(Number(reportUi.deadDays)) ? Number(reportUi.deadDays) : 30;
+  const dead = buildDeadStock(state, deadDays);
+  const deadRows = dead.rows.slice(0, 8).map((row) => `
+    <li class="dead-row">
+      ${itemAvatar(row.item, 'sm')}
+      <div class="row-main">
+        <strong class="row-title">${esc(row.item.name)}</strong>
+        <span class="row-sub">${esc(row.item.code)} • ${row.lastOutDate ? `Terakhir keluar ${esc(formatDate(row.lastOutDate))} (${row.daysSince} hari lalu)` : 'Belum pernah ada barang keluar'}</span>
+      </div>
+      <div class="dead-meta">
+        <span class="dead-stock">${formatQty(row.item.stock)} <small>${esc(row.item.unit)}</small></span>
+        <span class="dead-value">${esc(formatCurrency(row.value))}</span>
+      </div>
+    </li>`).join('');
+  const deadStockCard = `
+    <section class="card report-dead-card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="section-icon tone-amber">${icon('clock', 19)}</span>
+          <div>
+            <h2>Barang lambat laku</h2>
+            <p>Barang bersisa stok yang tidak punya transaksi keluar dalam ${deadDays} hari terakhir (per ${esc(formatDate(toISODate()))}).</p>
+          </div>
+        </div>
+        <div class="dead-window no-print" role="group" aria-label="Pilih rentang hari barang lambat laku">
+          ${[30, 60, 90].map((d) => `<button type="button" class="dead-day-btn${deadDays === d ? ' is-active' : ''}" data-action="dead-window" data-days="${d}" aria-pressed="${deadDays === d}">${d} hari</button>`).join('')}
+        </div>
+      </div>
+      ${dead.rows.length === 0
+        ? `<div class="table-empty-inline dead-empty">${icon('check-circle', 18)} Semua barang bersisa stok bergerak (ada barang keluar) dalam ${deadDays} hari terakhir.</div>`
+        : `<ul class="dead-list">${deadRows}</ul>
+          ${dead.rows.length > 8 ? `<div class="card-foot-link"><span class="dead-more">dan ${dead.rows.length - 8} barang lainnya</span></div>` : ''}`}
+      ${dead.rows.length ? `<div class="dead-foot">
+        <span>${dead.rows.length} barang • ${formatQty(dead.totalUnits)} unit tersimpan tanpa pergerakan keluar</span>
+        <strong>Nilai stok ${esc(formatCurrency(dead.totalValue))}</strong>
+      </div>` : ''}
+    </section>`;
+
   const catMap = new Map();
   for (const item of state.items) {
     const key = item.category || 'Umum';
@@ -1152,6 +1224,7 @@ export function viewReports({ state, ui }) {
       ${hasInvalidRange ? `<div class="inline-alert">${icon('alert-triangle', 18)} Tanggal akhir harus sama dengan atau setelah tanggal mulai.</div>` : ''}
       <div class="report-meta-row no-print">${rangeNote}<span class="report-hint">${icon('info', 15)} Ekspor CSV dapat dibuka di Excel atau Google Sheets.</span></div>
       ${statCards}
+      ${profitCard}
       <section class="card table-card report-table-card">
         <div class="table-card-head report-table-head">
           <div>
@@ -1167,6 +1240,7 @@ export function viewReports({ state, ui }) {
         <p class="table-scroll-hint no-print">${icon('transactions', 15)} Geser tabel ke samping untuk melihat seluruh kolom.</p>
         ${movementTable}
       </section>
+      ${deadStockCard}
       ${categorySummary}
       <p class="print-only print-foot">Dibuat otomatis dengan StokFlow • ${esc(settingsSafe(state))} • ${esc(todayLong())}</p>
     </section>`;
@@ -1300,12 +1374,31 @@ export function syncPanelHTML(sync = {}) {
     <button type="button" class="sync-link" data-action="sync-reset-config">Ganti proyek / hapus konfigurasi</button>`;
 }
 
+/**
+ * Status pengingat backup lokal: jatuh tempo bila belum pernah backup atau
+ * sudah >= 7 hari sejak backup terakhir.
+ */
+export function backupStatusInfo(settings, now = new Date()) {
+  const raw = settings?.lastBackupAt;
+  const t = raw ? new Date(raw).getTime() : NaN;
+  if (!Number.isFinite(t)) {
+    return { overdue: true, never: true, days: null, message: 'Data belum pernah dicadangkan. Unduh backup agar data tetap aman saat berganti perangkat atau membersihkan browser.' };
+  }
+  const days = Math.max(0, Math.floor((now.getTime() - t) / 86400000));
+  if (days >= 7) {
+    return { overdue: true, never: false, days, message: `Sudah ${days} hari sejak backup terakhir. Saatnya mencadangkan data lagi agar aman.` };
+  }
+  return { overdue: false, never: false, days, message: '' };
+}
+
 export function viewSettings({ state, ctx }) {
   const s = state.settings;
   const dataSize = new Blob([JSON.stringify(state)]).size;
   const lastBackup = s.lastBackupAt ? `${formatDate(toISODate(new Date(s.lastBackupAt)), { longMonth: true })} pukul ${new Date(s.lastBackupAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}` : 'Belum pernah dicadangkan';
   const installed = ctx?.installed === true;
   const online = ctx?.online !== false;
+  const backupInfo = backupStatusInfo(s);
+  const showBackupReminder = backupInfo.overdue && ctx?.pristine !== true;
   const sync = ctx?.sync || { configured: false, signedIn: false, state: 'local', online };
   const cloudActive = Boolean(sync.configured && sync.signedIn);
 
@@ -1410,6 +1503,9 @@ export function viewSettings({ state, ctx }) {
                 <div><h2>Data & pencadangan</h2><p>Amankan data Anda secara berkala.</p></div>
               </div>
             </div>
+            ${showBackupReminder
+              ? `<div class="inline-alert backup-reminder">${icon('alert-triangle', 18)}<span>${esc(backupInfo.message)}</span><button type="button" class="btn btn-soft btn-sm" data-action="export-backup">${icon('download', 15)}Unduh Backup</button></div>`
+              : ''}
             <div class="info-banner">${icon('info', 18)}<p>${cloudActive
               ? 'Data tersimpan di perangkat ini dan disinkronkan ke Supabase. Backup lokal tetap disarankan sebagai cadangan tambahan.'
               : 'Data hanya tersimpan di perangkat ini. Unduh backup secara rutin agar data tetap aman saat berganti perangkat atau membersihkan browser.'}</p></div>

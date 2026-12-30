@@ -70,10 +70,10 @@ Langkah di HP:
 |---|---|
 | **Dashboard** | Ringkasan nilai persediaan, total SKU, total unit, jumlah barang perlu restok, grafik arus stok 7 hari terakhir, komposisi kategori, daftar peringatan stok menipis/habis, dan aktivitas terbaru. |
 | **Barang** | Master data barang: tambah, ubah, lihat detail beserta riwayat mutasi, **cetak label barcode**, hapus, cari, filter kategori/status, urutkan. Setiap barang memiliki **kode, barcode, nama, kategori, satuan, tahun pengadaan, stok minimum, harga beli, harga jual, lokasi rak, catatan**, dan stok tersedia. |
-| **Transaksi** | Buku besar semua pergerakan stok: **Barang Masuk**, **Barang Keluar** (bisa dicatat dengan **scan barcode**), dan **Penyesuaian (stok opname)**. Bisa dicari, difilter per jenis dan rentang tanggal, dilihat detailnya, serta **dibatalkan (void)** dengan stok otomatis dikembalikan. |
-| **Laporan** | Analisis mutasi per barang untuk periode tertentu (Hari ini, 7 hari, 30 hari, Bulan ini, Semua, atau rentang tanggal kustom): stok awal, masuk, keluar, penyesuaian, stok akhir, nilai persediaan, potensi nilai jual, ringkasan per kategori. Filter **Hanya yang bergerak**, ekspor CSV, dan **Cetak / PDF**. |
+| **Transaksi** | Buku besar semua pergerakan stok: **Barang Masuk**, **Barang Keluar** (bisa dicatat dengan **scan barcode**), **Penyesuaian**, dan **Stok Opname — Scan Beruntun**. Bisa dicari, difilter per jenis dan rentang tanggal, dilihat detailnya, serta **dibatalkan (void)** dengan stok otomatis dikembalikan. |
+| **Laporan** | Analisis mutasi per barang untuk periode tertentu (Hari ini, 7 hari, 30 hari, Bulan ini, Semua, atau rentang tanggal kustom): stok awal, masuk, keluar, penyesuaian, stok akhir, nilai persediaan, potensi nilai jual, **laba kotor penjualan** (pendapatan, HPP, laba, margin), **barang lambat laku** 30/60/90 hari, ringkasan per kategori. Filter **Hanya yang bergerak**, ekspor CSV, dan **Cetak / PDF**. |
 | **Supplier** | Master data pemasok: nama, kontak person, telepon, email, alamat, catatan, jumlah transaksi masuk, unit dipasok, dan pasokan terakhir. |
-| **Pengaturan** | Profil usaha (nama usaha, pemilik, telepon, email, alamat, catatan kaki laporan), **sinkronisasi cloud Supabase (opsional)**, informasi aplikasi & status offline, **cadangkan/pulihkan data (JSON)**, muat ulang data contoh, dan kosongkan semua data. |
+| **Pengaturan** | Profil usaha (nama usaha, pemilik, telepon, email, alamat, catatan kaki laporan), **sinkronisasi cloud Supabase (opsional)**, informasi aplikasi & status offline, **cadangkan/pulihkan data (JSON)** dengan **pengingat backup** bila belum pernah atau sudah 7 hari, muat ulang data contoh, dan kosongkan semua data. |
 
 ### Tahun Pengadaan Barang
 
@@ -108,7 +108,8 @@ Tombol **Barang Masuk** dan **Barang Keluar** di topbar membuka formulir mode sc
 - **Barang masuk:** scan barcode yang dikenal → barang otomatis terpilih dan fokus pindah ke kolom jumlah. Bila barcode **belum terdaftar**, aplikasi menawarkan **Tambah Barang** dengan barcode hasil scan sudah terisi dan fokus di *Nama Barang*; setelah disimpan, formulir barang masuk terbuka kembali dengan barang tersebut terpilih dan fokus di kolom jumlah.
 - **Barang keluar:** scan barcode → barang terpilih, jumlah otomatis **1** dan fokus di kolom jumlah; tekan **Enter** untuk menyimpan. Barang dengan stok habis (`0`) langsung ditolak, begitu pula jumlah yang melebihi stok.
 - **Scan beruntun:** setelah transaksi tersimpan, formulir tetap terbuka untuk scan berikutnya. Barang dan jumlah dikosongkan, sedangkan tanggal, supplier/tujuan, nomor referensi, dan catatan dipertahankan.
-- **Penyesuaian stok** tidak memakai scan; pilih barang dari daftar lalu isi stok fisik.
+- **Stok Opname — Scan Beruntun:** tombol **Stok Opname** di halaman Transaksi membuka formulir khusus hitung fisik. Scan/ketik barcode atau tekan **Kamera**, isi stok fisik, lalu **Simpan & Lanjut** (atau tekan Enter). Bila berbeda dari stok sistem, selisihnya otomatis dicatat sebagai penyesuaian beralasan *Stok opname*; bila cocok, tidak ada transaksi yang dibuat. Modal tetap terbuka dan fokus kembali ke kolom scan untuk barang berikutnya, sementara daftar sesi di bawahnya merangkum barang yang sudah dihitung beserta selisihnya. Tombol **Penyesuaian** biasa tetap tersedia untuk koreksi satu barang.
+- **Pengingat restok:** saat aplikasi dibuka (sekali per hari), bila ada barang *Habis* atau *Menipis*, muncul ringkasan barang yang perlu restok dengan tombol **Lihat daftar barang** yang langsung membuka filter status tersebut.
 
 #### Kamera HP (Android & iPhone)
 
@@ -136,6 +137,8 @@ Tombol **Barang Masuk** dan **Barang Keluar** di topbar membuka formulir mode sc
 - **Pembatalan transaksi** mengembalikan stok ke kondisi sebelum transaksi. Pembatalan ditolak jika stok hasil transaksi tersebut sudah terpakai (misalnya barang masuk sudah sebagian terjual), sehingga stok tidak akan minus. Transaksi yang dibatalkan tetap tersimpan di riwayat dengan label *Dibatalkan* dan tidak dihitung di laporan.
 - **Tanggal transaksi** tidak boleh melewati hari ini dan harus format tanggal yang valid.
 - **Status stok:** *Habis* (stok ≤ 0), *Menipis* (stok ≤ stok minimum), *Aman* (di atas stok minimum).
+- **Laba kotor** dihitung dari transaksi *Barang Keluar* aktif (tidak dibatalkan) memakai **snapshot harga beli & harga jual saat transaksi dicatat**; transaksi lama sebelum fitur ini memakai harga barang saat ini. Laba kotor = pendapatan − modal barang terjual (HPP), dan margin = laba kotor ÷ pendapatan.
+- **Barang lambat laku** adalah barang yang masih bersisa stok tetapi tidak memiliki transaksi *Barang Keluar* aktif dalam 30, 60, atau 90 hari terakhir; nilainya dihitung dari stok × harga beli.
 - **Hapus barang** juga menghapus seluruh riwayat transaksinya (aplikasi menampilkan peringatan jumlah transaksi lebih dulu).
 
 ---
@@ -145,6 +148,7 @@ Tombol **Barang Masuk** dan **Barang Keluar** di topbar membuka formulir mode sc
 - **Lokasi data:** seluruh data tersimpan di browser yang Anda pakai (kunci `stokflow_db_v1` pada `localStorage`). Tanpa sinkronisasi cloud, data **tidak** dikirim ke internet dan **tidak** berada di folder aplikasi. Karena itu, membuka StokFlow di browser/perangkat lain akan menampilkan data yang berbeda. Untuk berbagi data antarperangkat, lihat [Sinkronisasi Cloud (Opsional)](#sinkronisasi-cloud-opsional--supabase).
 - **Kapan data hilang?** Menghapus data situs (*clear browsing data / cookies & site data*) di browser, memakai mode Penjelajahan Rahasia/Incognito, atau berganti browser/perangkat. Karena itu **rutinlah mencadangkan data**.
 - **Cadangkan data (Backup):** *Pengaturan → Cadangkan data → Unduh Backup*. File `stokflow-backup_YYYY-MM-DD.json` berisi seluruh barang (termasuk **barcode** dan nomor urut barcode internal), supplier, transaksi, dan profil usaha. Waktu pencadangan terakhir tercatat di halaman Pengaturan.
+- **Pengingat backup:** bila data belum pernah dicadangkan atau backup terakhir sudah **7 hari** atau lebih, halaman Pengaturan menampilkan peringatan dengan tombol **Unduh Backup**, dan menu Pengaturan di sidebar diberi titik oranye. Peringatan hilang otomatis setelah backup diunduh.
 - **Pulihkan data (Restore):** *Pengaturan → Pulihkan data → Pilih File*, pilih file backup `.json`. Aplikasi menampilkan ringkasan isi file (jumlah barang, supplier, transaksi) sebelum mengganti seluruh data saat ini. File yang rusak atau bukan backup StokFlow akan ditolak tanpa mengubah data. Backup lama tanpa barcode tetap dapat dipulihkan — barcode internal dibuat otomatis.
 - **Muat Data Contoh** mengembalikan data demo bawaan (*Toko Sumber Rejeki*: 12 barang, 5 kategori, 4 supplier, 49 transaksi) — berguna untuk mencoba fitur.
 - **Kosongkan Semua Data** menghapus barang, supplier, dan transaksi, tetapi **mempertahankan profil usaha**.

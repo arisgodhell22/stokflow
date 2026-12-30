@@ -1,5 +1,5 @@
 import {
-  uid, roundQty, toISODate, addDays, isValidISODate, APP_VERSION,
+  uid, roundQty, toISODate, addDays, parseISODate, isValidISODate, APP_VERSION,
 } from './utils.js';
 import { cleanBarcode, internalBarcode, internalBarcodeSeq } from './barcode.js';
 
@@ -93,6 +93,14 @@ function toFiniteNumber(value, label, { min = 0, max = 1e12 } = {}) {
 function numOr(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
+}
+
+/** Nilai uang opsional (snapshot harga pada transaksi lama bisa belum ada). */
+function optionalMoney(value) {
+  if (value === '' || value === null || value === undefined) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(n * 100) / 100;
 }
 
 function defaultSettings() {
@@ -280,6 +288,9 @@ export function normalizeState(raw) {
       reference: cleanLine(src.reference, 60),
       reason: cleanLine(src.reason, 80),
       notes: cleanMultiline(src.notes, 500),
+      // Snapshot harga beli/jual saat transaksi dicatat (dipakai hitung laba kotor).
+      costPrice: optionalMoney(src.costPrice),
+      sellPrice: optionalMoney(src.sellPrice),
       voided: Boolean(src.voided),
       voidedAt,
     };
@@ -1034,6 +1045,8 @@ export function createInventoryStore(storage = globalThis.localStorage, options 
       reference,
       reason,
       notes,
+      costPrice: Math.round((Number(item.cost) || 0) * 100) / 100,
+      sellPrice: Math.round((Number(item.price) || 0) * 100) / 100,
       voided: false,
       voidedAt: null,
     };
@@ -1258,6 +1271,91 @@ export function buildReport(state, from = '', to = '') {
       potentialSales,
       totalUnits: roundQty(state.items.reduce((sum, it) => sum + it.stock, 0), 3),
     },
+  };
+}
+
+/**
+ * Ringkasan laba kotor dari transaksi barang keluar pada rentang tanggal inklusif.
+ * Memakai snapshot harga beli/jual yang tersimpan di transaksi; transaksi lama yang
+ * belum memiliki snapshot memakai harga barang saat ini.
+ */
+export function buildProfitReport(state, from = '', to = '') {
+  const validFrom = isValidISODate(from) ? from : '';
+  const validTo = isValidISODate(to) ? to : '';
+  const itemById = new Map(state.items.map((it) => [it.id, it]));
+  let revenue = 0;
+  let cogs = 0;
+  let units = 0;
+  let count = 0;
+
+  for (const tx of state.transactions) {
+    if (!tx || tx.voided || tx.type !== 'out') continue;
+    if (validFrom && tx.date < validFrom) continue;
+    if (validTo && tx.date > validTo) continue;
+    const item = itemById.get(tx.itemId);
+    const sell = optionalMoney(tx.sellPrice) ?? Math.max(0, Number(item?.price) || 0);
+    const cost = optionalMoney(tx.costPrice) ?? Math.max(0, Number(item?.cost) || 0);
+    const qty = Number(tx.qty) || 0;
+    revenue += qty * sell;
+    cogs += qty * cost;
+    units += qty;
+    count += 1;
+  }
+
+  revenue = roundQty(revenue, 2);
+  cogs = roundQty(cogs, 2);
+  const profit = roundQty(revenue - cogs, 2);
+  return {
+    from: validFrom,
+    to: validTo,
+    revenue,
+    cogs,
+    profit,
+    margin: revenue > 0 ? roundQty((profit / revenue) * 100, 1) : 0,
+    units: roundQty(units, 3),
+    count,
+  };
+}
+
+/**
+ * Daftar barang lambat laku: masih punya stok tetapi tidak ada barang keluar
+ * dalam `days` hari terakhir (termasuk hari ini). Diurutkan dari nilai stok terbesar.
+ */
+export function buildDeadStock(state, days = 30, today = toISODate()) {
+  const span = Math.max(1, Math.floor(Number(days) || 30));
+  const end = isValidISODate(today) ? today : toISODate();
+  const cutoff = addDays(end, -(span - 1));
+  const lastOut = new Map();
+  for (const tx of state.transactions) {
+    if (!tx || tx.voided || tx.type !== 'out' || tx.date > end) continue;
+    const prev = lastOut.get(tx.itemId);
+    if (!prev || tx.date > prev) lastOut.set(tx.itemId, tx.date);
+  }
+
+  const rows = [];
+  for (const item of state.items) {
+    const stock = Number(item.stock) || 0;
+    if (stock <= 0) continue;
+    const last = lastOut.get(item.id) || '';
+    if (last && last >= cutoff) continue;
+    const daysSince = last
+      ? Math.max(0, Math.round((parseISODate(end) - parseISODate(last)) / 86400000))
+      : null;
+    rows.push({
+      item,
+      lastOutDate: last || null,
+      daysSince,
+      value: roundQty(stock * (Number(item.cost) || 0), 2),
+    });
+  }
+
+  rows.sort((a, b) => b.value - a.value || a.item.name.localeCompare(b.item.name, 'id'));
+  return {
+    days: span,
+    cutoff,
+    rows,
+    totalValue: roundQty(rows.reduce((sum, r) => sum + r.value, 0), 2),
+    totalUnits: roundQty(rows.reduce((sum, r) => sum + (Number(r.item.stock) || 0), 0), 3),
   };
 }
 

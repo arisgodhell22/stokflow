@@ -299,7 +299,7 @@ img, svg { display: block; }
 }
 
 .nav-link .icon { color: #8fada1; transition: color 0.18s ease, transform 0.24s var(--ease-spring); }
-.nav-link span:not(.nav-badge) { flex: 1; min-width: 0; }
+.nav-link span:not(.nav-badge):not(.nav-dot) { flex: 1; min-width: 0; }
 
 .nav-link:hover { background: rgba(255, 255, 255, 0.065); color: #ffffff; }
 .nav-link:hover .icon { color: #d6e8e0; }
@@ -333,6 +333,22 @@ img, svg { display: block; }
 }
 
 .nav-link.is-active .nav-badge { background: rgba(16, 42, 33, 0.13); color: #102a21; }
+
+.nav-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f5b64a;
+  box-shadow: 0 0 0 3px rgba(245, 182, 74, 0.18);
+  animation: dotPulse 2.6s ease-in-out infinite;
+}
+.nav-link.is-active .nav-dot { background: #b96a06; box-shadow: 0 0 0 3px rgba(185, 106, 6, 0.16); animation: none; }
+
+@keyframes dotPulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(245, 182, 74, 0.18); }
+  50% { box-shadow: 0 0 0 5px rgba(245, 182, 74, 0.05); }
+}
 
 .sidebar-bottom { display: flex; flex-direction: column; gap: 14px; }
 
@@ -916,6 +932,16 @@ img, svg { display: block; }
 .stock-now small { font-size: 10.5px; font-weight: 600; color: var(--muted); }
 
 .card-foot-link { padding: 10px 0 12px; border-top: 1px solid #f0f3ee; text-align: center; }
+
+/* Pengingat restok saat aplikasi dibuka */
+.restock-reminder-body { padding-top: 16px; padding-bottom: 16px; }
+.restock-reminder-list { margin: 0; }
+.restock-reminder-list .alert-row { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; padding: 11px 0; }
+.restock-reminder-list .alert-row .alert-stock { grid-column: 3; }
+.restock-reminder-list .row-title { font-size: 12.8px; }
+.restock-more { margin: 10px 0 0; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 11.8px; color: var(--muted); text-align: center; }
+.restock-note { display: flex; align-items: flex-start; gap: 6px; margin: 12px 0 0; font-size: 11.3px; color: var(--muted-2); line-height: 1.5; }
+.restock-note .icon { flex: none; margin-top: 1px; }
 
 .activity-row {
   display: grid;
@@ -1599,6 +1625,84 @@ img, svg { display: block; }
 .report-cat-main { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .report-cat-card .cat-name small { margin-left: 2px; }
 
+/* Laporan laba kotor */
+.report-profit-card, .report-dead-card { padding: 20px 22px 18px; }
+.profit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.profit-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #f7f9f5;
+  border: 1px solid #ebf0e9;
+}
+.profit-cell > span { font-size: 10.5px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted-2); line-height: 1.4; }
+.profit-cell strong { font-size: 20px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.2; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.profit-cell small { font-size: 11.3px; color: var(--muted); line-height: 1.45; }
+.profit-highlight {
+  background:
+    radial-gradient(220px 140px at 105% -10%, rgba(201, 242, 122, 0.24), transparent 65%),
+    linear-gradient(145deg, #123b2d 0%, #0d2a20 100%);
+  border-color: transparent;
+  box-shadow: 0 14px 26px -20px rgba(10, 36, 27, 0.65);
+}
+.profit-highlight > span { color: rgba(255, 255, 255, 0.7); }
+.profit-highlight strong { color: var(--lime); }
+.profit-highlight small { color: rgba(255, 255, 255, 0.66); }
+.profit-highlight.is-negative strong { color: #ffb4a8; }
+.report-profit-card .report-hint { margin-top: 12px; }
+
+/* Barang lambat laku */
+.dead-window { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border-radius: 11px; background: #f1f4f0; flex: none; }
+.dead-day-btn {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.dead-day-btn:hover:not(.is-active) { color: var(--ink); background: rgba(255, 255, 255, 0.6); }
+.dead-day-btn.is-active { background: #ffffff; color: var(--ink); box-shadow: 0 2px 6px rgba(14, 40, 30, 0.08); }
+.dead-list { display: flex; flex-direction: column; margin: 14px 0 0; padding: 0; list-style: none; }
+.dead-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 0;
+  border-top: 1px solid #f0f3ee;
+}
+.dead-row:first-child { border-top: 0; }
+.dead-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.dead-stock { font-size: 13.5px; font-weight: 800; color: var(--ink); line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dead-stock small { font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.dead-value { font-size: 11.3px; font-weight: 700; color: var(--muted); line-height: 1.35; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dead-empty { margin-top: 14px; }
+.dead-more { font-size: 11.5px; color: var(--muted); }
+.dead-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.dead-foot strong { font-size: 12.3px; font-weight: 800; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
 /* --------------------------------------------------------------------------
    Pengaturan
    -------------------------------------------------------------------------- */
@@ -1710,6 +1814,11 @@ img, svg { display: block; }
 .backup-status > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .backup-status span { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
 .backup-status strong { font-size: 12.3px; font-weight: 700; color: var(--ink-soft); line-height: 1.45; }
+
+.backup-reminder { justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+.backup-reminder > span { flex: 1 1 190px; min-width: 0; }
+.backup-reminder .btn { flex: none; height: 32px; padding: 0 11px; font-size: 12px; background: #ffffff; border-color: #f0d6b0; color: #8b5208; }
+.backup-reminder .btn:hover:not(:disabled) { background: #fffaf2; border-color: #e6c28f; }
 
 /* Sinkronisasi cloud */
 .sync-panel { min-width: 0; }
@@ -2408,14 +2517,24 @@ img, svg { display: block; }
 .view-filter .empty-state,
 .view-filter .report-range-note,
 .view-filter .report-cat-card,
+.view-filter .report-profit-card,
+.view-filter .report-dead-card,
 .view-filter .report-stats > .report-stat,
 .view-filter .supplier-grid > .supplier-card {
   animation: softIn 0.3s var(--ease-out) both;
 }
 .view-filter .data-table tbody tr,
-.view-filter .mobile-list > .mobile-card {
+.view-filter .mobile-list > .mobile-card,
+.view-filter .dead-list > .dead-row {
   animation: rowIn 0.3s var(--ease-out) both;
 }
+.view-filter .dead-list > .dead-row:nth-child(2) { animation-delay: 20ms; }
+.view-filter .dead-list > .dead-row:nth-child(3) { animation-delay: 40ms; }
+.view-filter .dead-list > .dead-row:nth-child(4) { animation-delay: 60ms; }
+.view-filter .dead-list > .dead-row:nth-child(5) { animation-delay: 80ms; }
+.view-filter .dead-list > .dead-row:nth-child(6) { animation-delay: 100ms; }
+.view-filter .dead-list > .dead-row:nth-child(7) { animation-delay: 120ms; }
+.view-filter .dead-list > .dead-row:nth-child(8) { animation-delay: 140ms; }
 .view-filter .data-table tbody tr:nth-child(2),
 .view-filter .mobile-list > :nth-child(2) { animation-delay: 20ms; }
 .view-filter .data-table tbody tr:nth-child(3),
@@ -2446,6 +2565,8 @@ img, svg { display: block; }
 .view-update .table-card,
 .view-update .report-stats,
 .view-update .report-cat-card,
+.view-update .report-profit-card,
+.view-update .report-dead-card,
 .view-update .supplier-grid > .supplier-card,
 .view-update .metrics-grid > .metric-card,
 .view-update .dash-main-grid > *,
@@ -2551,6 +2672,9 @@ img, svg { display: block; }
   .report-stat-hero .report-stat-value { font-size: 24px; }
   .report-meta-row { align-items: flex-start; flex-direction: column; gap: 8px; }
   .report-cat-card { padding: 18px 16px 14px; }
+  .report-profit-card, .report-dead-card { padding: 18px 16px 14px; }
+  .profit-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; margin-top: 14px; }
+  .profit-cell { padding: 12px 14px; }
   .report-table-head { align-items: flex-start; }
 
   .chart-card, .category-card { padding: 18px 16px 14px; }
@@ -2602,6 +2726,12 @@ img, svg { display: block; }
   .page-actions .btn { flex: 1 1 auto; }
   .report-stats { grid-template-columns: minmax(0, 1fr); }
   .report-stat { min-height: 0; }
+  .profit-cell strong { font-size: 19px; }
+  .dead-window { width: 100%; }
+  .dead-day-btn { flex: 1; }
+  .dead-row { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 9px; padding: 10px 0; }
+  .dead-stock { font-size: 12.8px; }
+  .dead-foot { flex-direction: column; align-items: flex-start; gap: 4px; }
   /* Di layar sempit tanggal butuh lebar penuh agar teks dd/mm/yyyy tidak terpotong ikon kalender. */
   .report-dates { flex-direction: column; align-items: stretch; gap: 8px; }
   .report-dates .date-field { flex: 1 1 auto; width: 100%; }
@@ -2715,6 +2845,45 @@ img, svg { display: block; }
 }
 .scan-input::placeholder { color: #7c9488; font-weight: 500; }
 .scan-cam-btn { flex: none; height: 36px; }
+
+/* Stok opname: scan beruntun */
+.opname-body { padding-bottom: 16px; }
+.opname-body .scan-box { margin-bottom: 12px; }
+.opname-current { margin-bottom: 12px; }
+.opname-session {
+  margin-top: 14px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: #f7f9f5;
+  border: 1px solid #ebf0e9;
+}
+.opname-session-empty { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.opname-session-empty .icon { flex: none; color: #93a29b; }
+.opname-session-head { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.opname-session-head strong { font-size: 12.3px; font-weight: 800; color: var(--ink-soft); }
+.opname-session-sum { font-size: 11.3px; font-weight: 600; color: var(--muted); }
+.opname-session-sum .qty-in, .opname-session-sum .qty-out { font-style: normal; font-weight: 800; }
+.opname-list { display: flex; flex-direction: column; max-height: 164px; overflow-y: auto; margin: 0; padding: 0; list-style: none; overscroll-behavior: contain; }
+.opname-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid #eef2ec; }
+.opname-row:first-child { border-top: 0; }
+.opname-row .row-title { font-size: 12.3px; }
+.opname-row .row-sub { font-size: 11px; }
+.opname-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.opname-delta.is-up { background: #e7f5ee; color: #0e7b57; }
+.opname-delta.is-down { background: #fdf0dc; color: #a2590a; }
+.opname-delta.is-same { background: #eef2ec; color: #52635b; }
+.opname-delta .icon { flex: none; }
 
 /* Overlay pemindai kamera */
 .scanner-overlay {
@@ -3090,6 +3259,38 @@ body.scanner-open { overflow: hidden; }
   .badge { font-size: 7.5px !important; min-height: 16px !important; padding: 1px 5px !important; gap: 3px !important; }
   .badge .icon { width: 9px !important; height: 9px !important; }
   .table-empty-inline { padding: 10px !important; font-size: 9px !important; }
+
+  .report-profit-card, .report-dead-card {
+    padding: 10px 12px !important;
+    border: 1px solid #cfd8d0 !important;
+    border-radius: 9px !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+  .report-profit-card .card-head h2, .report-dead-card .card-head h2 { font-size: 11px !important; }
+  .report-profit-card .card-head p, .report-dead-card .card-head p { font-size: 8.5px !important; }
+  .report-profit-card .count-pill { display: none !important; }
+  .profit-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; margin-top: 8px !important; }
+  .profit-cell { padding: 7px 8px !important; border-radius: 8px !important; gap: 2px !important; }
+  .profit-cell > span { font-size: 7.5px !important; }
+  .profit-cell strong { font-size: 12px !important; }
+  .profit-cell small { font-size: 7.5px !important; }
+  .profit-highlight { background: #f1f5ef !important; border: 1px solid #cfd8d0 !important; box-shadow: none !important; }
+  .profit-highlight > span, .profit-highlight small { color: #4a5952 !important; }
+  .profit-highlight strong { color: #0c6a4a !important; }
+  .profit-highlight.is-negative strong { color: #9c2f29 !important; }
+  .report-profit-card .report-hint { display: none !important; }
+  .dead-window { display: none !important; }
+  .dead-list { margin-top: 6px !important; }
+  .dead-row { padding: 5px 0 !important; gap: 6px !important; grid-template-columns: 20px minmax(0, 1fr) auto !important; }
+  .dead-row .avatar { width: 20px !important; height: 20px !important; border-radius: 6px !important; font-size: 7px !important; }
+  .dead-row .row-title { font-size: 9px !important; }
+  .dead-row .row-sub { font-size: 7.5px !important; }
+  .dead-stock { font-size: 9px !important; }
+  .dead-value { font-size: 8px !important; }
+  .dead-foot { margin-top: 5px !important; padding-top: 5px !important; font-size: 8px !important; }
+  .dead-foot strong { font-size: 8.5px !important; }
+  .dead-empty { margin-top: 8px !important; }
 
   .report-cat-card {
     padding: 10px 12px !important;

@@ -4,7 +4,7 @@ import {
 } from './store.js';
 import {
   viewDashboard, viewItems, viewTransactions, viewSuppliers, viewReports, viewSettings,
-  syncPanelHTML, syncBadgeInfo,
+  syncPanelHTML, syncBadgeInfo, backupStatusInfo,
 } from './views.js';
 import { createSyncMetaStore, createSyncController } from './sync.js';
 import {
@@ -54,7 +54,7 @@ const ui = {
   items: defaultItemsFilter(),
   tx: defaultTxFilter(),
   suppliers: { search: '' },
-  report: { preset: '30d', from: '', to: '', onlyMoved: false },
+  report: { preset: '30d', from: '', to: '', onlyMoved: false, deadDays: 30 },
 };
 
 let deferredInstallPrompt = null;
@@ -130,7 +130,7 @@ function resetAllFilters() {
   ui.items = defaultItemsFilter();
   ui.tx = defaultTxFilter();
   ui.suppliers = { search: '' };
-  ui.report = { preset: '30d', from: '', to: '', onlyMoved: false };
+  ui.report = { preset: '30d', from: '', to: '', onlyMoved: false, deadDays: 30 };
   applyReportPreset('30d');
 }
 
@@ -755,11 +755,12 @@ function renderSidebar(state) {
   const activeTxCount = transactions.filter((tx) => !tx.voided).length;
   const lowCount = items.filter((i) => i.stock > 0 && i.stock <= i.minStock).length;
   const outCount = items.filter((i) => i.stock <= 0).length;
+  const backupDue = !store.isPristineSeed() && backupStatusInfo(settings).overdue;
 
-  const navLink = (route, iconName, label, badge = '') => {
+  const navLink = (route, iconName, label, badge = '', dot = false) => {
     const active = ui.route === route;
     return `<a class="nav-link${active ? ' is-active' : ''}" href="#/${route}" ${active ? 'aria-current="page"' : ''}>
-      ${icon(iconName, 19)}<span>${label}</span>${badge !== '' ? `<span class="nav-badge">${badge}</span>` : ''}
+      ${icon(iconName, 19)}<span>${label}</span>${badge !== '' ? `<span class="nav-badge">${badge}</span>` : ''}${dot ? '<span class="nav-dot" title="Backup data belum dilakukan" aria-label="Pengingat backup"></span>' : ''}
     </a>`;
   };
 
@@ -783,7 +784,7 @@ function renderSidebar(state) {
           <p class="nav-label nav-label-gap">Analitik & data</p>
           ${navLink('reports', 'chart', 'Laporan')}
           ${navLink('suppliers', 'truck', 'Supplier')}
-          ${navLink('settings', 'settings', 'Pengaturan')}
+          ${navLink('settings', 'settings', 'Pengaturan', '', backupDue)}
         </nav>
       </div>
 
@@ -841,7 +842,7 @@ function renderApp(reason = 'update') {
   const syncStatus = sync.getStatus();
   if (view) {
     view.innerHTML = cfg.view({
-      state, ui, ctx: { installed: isStandalone(), online: isOnline, sync: syncStatus },
+      state, ui, ctx: { installed: isStandalone(), online: isOnline, sync: syncStatus, pristine: store.isPristineSeed() },
     });
     view.classList.toggle('view-enter', reason === 'route');
     view.classList.toggle('view-filter', reason === 'filter');
@@ -1849,6 +1850,238 @@ function openTransactionModal(type = 'in', itemId = null, options = {}) {
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* Stok opname: hitung fisik dengan scan beruntun                      */
+/* ------------------------------------------------------------------ */
+
+function opnamePreviewHTML(item, physicalInput) {
+  if (!item) {
+    return `<div class="tx-preview" id="opname-preview">${icon('scan', 18)}<p>Scan barcode barang untuk mulai menghitung. Barang yang stok fisiknya cocok tidak diubah; selisihnya otomatis dicatat sebagai penyesuaian stok opname.</p></div>`;
+  }
+  const unit = esc(item.unit);
+  if (physicalInput === '' || physicalInput === null || physicalInput === undefined) {
+    return `<div class="tx-preview" id="opname-preview">${icon('info', 18)}<p>Masukkan stok fisik hasil hitung untuk melihat selisihnya terhadap stok sistem.</p></div>`;
+  }
+  const physical = Number(physicalInput);
+  if (!Number.isFinite(physical)) return `<div class="tx-preview is-error" id="opname-preview">${icon('alert-circle', 18)}<p>Stok fisik harus berupa angka yang valid.</p></div>`;
+  if (physical < 0) return `<div class="tx-preview is-error" id="opname-preview">${icon('alert-circle', 18)}<p>Stok fisik tidak boleh kurang dari 0.</p></div>`;
+  const phys = roundQty(physical, 3);
+  const delta = roundQty(phys - item.stock, 3);
+  if (delta === 0) {
+    return `<div class="tx-preview is-ok" id="opname-preview">${icon('check-circle', 18)}<p>Stok fisik <strong>cocok</strong> dengan stok sistem (<strong>${formatQty(item.stock)} ${unit}</strong>). Tidak ada penyesuaian yang dicatat.</p></div>`;
+  }
+  return `<div class="tx-preview ${delta > 0 ? 'is-up' : 'is-down'}" id="opname-preview">${icon(delta > 0 ? 'trending-up' : 'trending-down', 18)}<p>Selisih <strong>${esc(formatSignedQty(delta))} ${unit}</strong>. Stok sistem <strong>${formatQty(item.stock)} ${unit}</strong> disesuaikan menjadi <strong>${formatQty(phys)} ${unit}</strong>.</p></div>`;
+}
+
+function opnameSessionHTML(session) {
+  const entries = [...session.values()];
+  if (!entries.length) {
+    return `<div class="opname-session opname-session-empty">${icon('info', 16)}<span>Belum ada barang dihitung pada sesi ini.</span></div>`;
+  }
+  const diffs = entries.filter((e) => e.delta !== 0);
+  const plus = roundQty(entries.filter((e) => e.delta > 0).reduce((s, e) => s + e.delta, 0), 3);
+  const minus = roundQty(entries.filter((e) => e.delta < 0).reduce((s, e) => s + e.delta, 0), 3);
+  return `<div class="opname-session">
+    <div class="opname-session-head">
+      <strong>Sesi hitung: ${entries.length} barang dihitung</strong>
+      <span class="opname-session-sum">${diffs.length} selisih • <i class="qty-in">+${formatQty(plus)}</i> / <i class="qty-out">−${formatQty(Math.abs(minus))}</i> unit</span>
+    </div>
+    <ul class="opname-list">
+      ${entries.map((e) => {
+        const cls = e.delta > 0 ? 'is-up' : e.delta < 0 ? 'is-down' : 'is-same';
+        const detail = e.delta === 0 ? 'Cocok' : `${formatSignedQty(e.delta)} ${esc(e.unit)}`;
+        return `<li class="opname-row">
+          <div class="row-main"><strong class="row-title">${esc(e.name)}</strong><span class="row-sub">Fisik ${formatQty(e.physical)} ${esc(e.unit)}</span></div>
+          <span class="opname-delta ${cls}">${icon(e.delta === 0 ? 'check-circle' : e.delta > 0 ? 'trending-up' : 'trending-down', 14)}${esc(detail)}</span>
+        </li>`;
+      }).join('')}
+    </ul>
+  </div>`;
+}
+
+function opnameFormHTML(draft, state, session) {
+  if (!state.items.length) return '<div class="modal-body"><p>Belum ada barang.</p></div>';
+  if (draft.itemId && !state.items.some((it) => it.id === draft.itemId)) draft.itemId = '';
+  const item = state.items.find((it) => it.id === draft.itemId) || null;
+  const st = item ? stockStatus(item) : null;
+  const stTone = !st ? 'slate' : st.tone === 'success' ? 'success' : st.tone === 'warning' ? 'amber' : 'danger';
+
+  const itemPanel = item
+    ? `<div class="stock-info opname-current">
+        <div class="stock-info-main">
+          <span class="tx-icon tone-${stTone}">${icon('package', 17)}</span>
+          <div><span>${esc(item.name)} • ${esc(item.code)}</span><strong>Stok sistem ${formatQty(item.stock)} ${esc(item.unit)}</strong></div>
+        </div>
+        <div class="stock-info-meta"><span>Min. ${formatQty(item.minStock)} ${esc(item.unit)}</span>${statusBadgeFor(item)}</div>
+      </div>
+      <div class="field field-full opname-physical-field">
+        <label for="opname-physical">Stok fisik hasil hitung <span class="req">*</span></label>
+        <div class="qty-input">
+          <button type="button" class="qty-step" data-opname-step="-1" aria-label="Kurangi stok fisik">${icon('minus', 16)}</button>
+          <input id="opname-physical" name="physicalStock" type="number" min="0" step="any" inputmode="decimal" value="${esc(draft.physicalStock)}" placeholder="0" autocomplete="off" required>
+          <span class="qty-unit">${esc(item.unit)}</span>
+          <button type="button" class="qty-step" data-opname-step="1" aria-label="Tambah stok fisik">${icon('plus', 16)}</button>
+        </div>
+      </div>
+      ${opnamePreviewHTML(item, draft.physicalStock)}`
+    : `<div class="stock-info stock-info-empty">
+        <div class="stock-info-main">
+          <span class="tx-icon tone-slate">${icon('scan', 17)}</span>
+          <div><span>Belum ada barang dipilih</span><strong>Scan barcode atau ketik kode barang</strong></div>
+        </div>
+      </div>
+      ${opnamePreviewHTML(null, '')}`;
+
+  return `
+    <div class="form-error" role="alert" hidden></div>
+    <div class="modal-body opname-body">
+      <div class="scan-box">
+        <span class="scan-box-icon" aria-hidden="true">${icon('scan', 18)}</span>
+        <input id="opname-scan" class="scan-input" type="text" maxlength="128" placeholder="Scan / ketik barcode barang yang dihitung, lalu Enter…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Scan atau ketik barcode barang untuk stok opname">
+        <button type="button" class="btn btn-secondary btn-sm scan-cam-btn" id="opname-scan-cam" title="Scan barcode dengan kamera">${icon('camera', 16)}<span>Kamera</span></button>
+      </div>
+      ${itemPanel}
+      ${opnameSessionHTML(session)}
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-secondary" data-modal-close>Selesai</button>
+      <button type="submit" class="btn btn-blue" id="opname-submit" ${item ? '' : 'disabled'}>${icon('check', 17)}Simpan &amp; Lanjut</button>
+    </div>`;
+}
+
+function openOpnameModal() {
+  const state = store.getState();
+  if (!state.items.length) {
+    toast('Tambahkan barang terlebih dahulu sebelum memulai stok opname.', 'warning');
+    openItemModal();
+    return;
+  }
+  const draft = { itemId: '', physicalStock: '' };
+  const session = new Map();
+
+  const ctl = presentModal({
+    title: 'Stok Opname — Scan Beruntun',
+    subtitle: 'Hitung stok fisik tiap barang; selisih dengan stok sistem tersimpan otomatis sebagai penyesuaian.',
+    iconName: 'scan',
+    tone: 'blue',
+    size: 'md',
+    formId: 'opname-form',
+    formInnerHTML: opnameFormHTML({ ...draft }, state, session),
+    initialFocus: '#opname-scan',
+    onSubmit: async (form) => {
+      if (!draft.itemId) throw new Error('Scan atau pilih barang terlebih dahulu.');
+      const current = store.getState().items.find((it) => it.id === draft.itemId);
+      if (!current) throw new Error('Barang tidak ditemukan. Mungkin sudah dihapus.');
+      const raw = String(draft.physicalStock ?? '').trim();
+      if (raw === '') throw new Error('Stok fisik hasil hitung wajib diisi.');
+      const physical = roundQty(Number(raw), 3);
+      if (!Number.isFinite(physical) || physical < 0) throw new Error('Stok fisik harus berupa angka 0 atau lebih.');
+      let delta = roundQty(physical - current.stock, 3);
+      if (delta !== 0) {
+        const tx = store.recordTransaction({
+          type: 'adjust',
+          itemId: current.id,
+          physicalStock: physical,
+          reason: 'Stok opname',
+          date: toISODate(),
+          notes: 'Stok opname via scan beruntun.',
+        });
+        delta = roundQty(tx.qty, 3);
+        toast(`Selisih tercatat: ${tx.itemName} ${formatSignedQty(tx.qty)} ${tx.unit} → stok ${formatQty(tx.after)} ${tx.unit}.`, 'success', tx.number);
+      } else {
+        toast(`Stok ${current.name} cocok (${formatQty(current.stock)} ${current.unit}). Tidak ada penyesuaian.`, 'info', 'Stok cocok');
+      }
+      const prev = session.get(current.id);
+      session.set(current.id, {
+        itemId: current.id,
+        name: current.name,
+        code: current.code,
+        unit: current.unit,
+        physical,
+        delta: roundQty((prev ? prev.delta : 0) + delta, 3),
+      });
+      draft.itemId = '';
+      draft.physicalStock = '';
+      renderApp();
+      form.innerHTML = opnameFormHTML({ ...draft }, store.getState(), session);
+      requestAnimationFrame(() => form.querySelector('#opname-scan')?.focus());
+    },
+  });
+
+  const form = ctl.form;
+  const readDraft = () => {
+    const phys = form.querySelector('#opname-physical');
+    if (phys) draft.physicalStock = phys.value;
+  };
+  const refreshPreview = () => {
+    const preview = form.querySelector('#opname-preview');
+    if (!preview) return;
+    const item = store.getState().items.find((it) => it.id === draft.itemId) || null;
+    preview.outerHTML = opnamePreviewHTML(item, draft.physicalStock);
+  };
+  const handleOpnameScan = (rawValue) => {
+    const value = String(rawValue ?? '').trim();
+    if (!value) return;
+    clearFormError(form);
+    readDraft();
+    const item = store.findByScan(value);
+    if (!item) {
+      const scanInput = form.querySelector('#opname-scan');
+      if (scanInput) { scanInput.value = ''; scanInput.focus(); }
+      setFormError(form, `"${value}" belum terdaftar di master barang. Periksa barcode atau daftarkan barangnya dulu.`);
+      return;
+    }
+    draft.itemId = item.id;
+    draft.physicalStock = '';
+    form.innerHTML = opnameFormHTML({ ...draft }, store.getState(), session);
+    requestAnimationFrame(() => {
+      const el = form.querySelector('#opname-physical');
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      try { el.select(); } catch { /* noop */ }
+    });
+  };
+
+  ctl.wrap.addEventListener('click', (event) => {
+    const camBtn = event.target.closest('#opname-scan-cam');
+    if (camBtn && form.contains(camBtn)) {
+      event.preventDefault();
+      openScannerModal({
+        title: 'Scan Stok Opname',
+        hint: 'Arahkan kamera ke barcode barang yang sedang dihitung stok fisiknya.',
+        onDetected: (code) => handleOpnameScan(code),
+      });
+      return;
+    }
+    const stepBtn = event.target.closest('[data-opname-step]');
+    if (stepBtn && form.contains(stepBtn)) {
+      event.preventDefault();
+      const input = form.querySelector('#opname-physical');
+      if (!input) return;
+      const next = Math.max(0, roundQty((Number(input.value) || 0) + Number(stepBtn.dataset.opnameStep), 3));
+      input.value = String(next);
+      draft.physicalStock = input.value;
+      refreshPreview();
+      input.focus();
+    }
+  });
+
+  ctl.wrap.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.id === 'opname-scan') {
+      event.preventDefault();
+      handleOpnameScan(target.value);
+    }
+  });
+
+  ctl.wrap.addEventListener('input', (event) => {
+    if (event.target.id !== 'opname-physical') return;
+    draft.physicalStock = event.target.value;
+    refreshPreview();
+  });
+}
+
 function openTransactionDetail(txId) {
   const state = store.getState();
   const tx = state.transactions.find((t) => t.id === txId);
@@ -2346,6 +2579,13 @@ async function handleActionClick(actionEl, event) {
     case 'open-tx-modal':
       openTransactionModal(actionEl.dataset.type || 'in', actionEl.dataset.item || null);
       break;
+    case 'open-opname':
+      openOpnameModal();
+      break;
+    case 'dead-window':
+      ui.report.deadDays = [30, 60, 90].includes(Number(actionEl.dataset.days)) ? Number(actionEl.dataset.days) : 30;
+      renderApp('filter');
+      break;
     case 'view-tx':
       openTransactionDetail(actionEl.dataset.id);
       break;
@@ -2500,8 +2740,10 @@ function bindEvents() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     const st = sync.getStatus();
-    if (!st.configured || !st.signedIn || !st.online) return;
-    if (!st.lastSyncAt || Date.now() - Date.parse(st.lastSyncAt) > 4000) sync.syncNow({ reason: 'visible' });
+    if (st.configured && st.signedIn && st.online) {
+      if (!st.lastSyncAt || Date.now() - Date.parse(st.lastSyncAt) > 4000) sync.syncNow({ reason: 'visible' });
+    }
+    setTimeout(maybeShowRestockNotice, 500);
   });
 
   document.addEventListener('keydown', (event) => {
@@ -2550,6 +2792,70 @@ function bindEvents() {
 /* Inisialisasi aplikasi                                               */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* Pengingat stok menipis saat aplikasi dibuka                         */
+/* ------------------------------------------------------------------ */
+
+const RESTOCK_NOTICE_KEY = 'stokflow_restock_notice_v1';
+
+function maybeShowRestockNotice() {
+  try {
+    if (store.isPristineSeed() || activeModal || activeScanner) return;
+    const today = toISODate();
+    if (localStorage.getItem(RESTOCK_NOTICE_KEY) === today) return;
+    const state = store.getState();
+    const alerts = state.items
+      .filter((i) => i.stock <= i.minStock)
+      .sort((a, b) => {
+        const ra = a.stock <= 0 ? -1 : a.stock / Math.max(a.minStock, 1);
+        const rb = b.stock <= 0 ? -1 : b.stock / Math.max(b.minStock, 1);
+        return ra - rb || a.name.localeCompare(b.name, 'id');
+      });
+    if (!alerts.length) return;
+    const outCount = alerts.filter((i) => i.stock <= 0).length;
+    const lowCount = alerts.length - outCount;
+    const subtitle = [outCount ? `${outCount} barang habis` : '', lowCount ? `${lowCount} barang menipis` : ''].filter(Boolean).join(' • ');
+    const rows = alerts.slice(0, 5).map((item) => `
+      <li class="alert-row">
+        <span class="avatar avatar-sm tone-${categoryTone(item.category)}" aria-hidden="true">${esc(initials(item.name))}</span>
+        <div class="row-main">
+          <strong class="row-title">${esc(item.name)}</strong>
+          <span class="row-sub">${esc(item.code)} • min. ${formatQty(item.minStock)} ${esc(item.unit)}</span>
+        </div>
+        <div class="alert-stock">
+          <span class="stock-now">${formatQty(item.stock)} <small>${esc(item.unit)}</small></span>
+          ${statusBadgeFor(item)}
+        </div>
+      </li>`).join('');
+    const ctl = presentModal({
+      title: 'Ada barang yang perlu restok',
+      subtitle,
+      iconName: 'alert-triangle',
+      tone: 'amber',
+      size: 'sm',
+      contentHTML: `
+        <div class="modal-body restock-reminder-body">
+          <ul class="alert-list restock-reminder-list">${rows}</ul>
+          ${alerts.length > 5 ? `<p class="restock-more">dan ${alerts.length - 5} barang lainnya.</p>` : ''}
+          <p class="restock-note">${icon('info', 15)} Peringatan ini tampil sekali sehari saat aplikasi dibuka.</p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-secondary" data-modal-close>Nanti saja</button>
+          <button type="button" class="btn btn-primary" id="restock-view-all">${icon('package', 16)}Lihat daftar barang</button>
+        </div>`,
+      initialFocus: '#restock-view-all',
+    });
+    try { localStorage.setItem(RESTOCK_NOTICE_KEY, today); } catch { /* abaikan */ }
+    ctl.modal.querySelector('#restock-view-all')?.addEventListener('click', () => {
+      ctl.close(true);
+      if (location.hash === '#/items?status=alert') handleRouteChange();
+      else location.hash = '#/items?status=alert';
+    });
+  } catch (err) {
+    console.warn('Pengingat restok dilewati:', err?.message || err);
+  }
+}
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   navigator.serviceWorker.register('./sw.js').catch((err) => {
@@ -2572,6 +2878,8 @@ function init() {
     const st = sync.getStatus();
     if (st.configured && st.signedIn && st.online) sync.syncNow({ reason: 'startup' });
   }, 700);
+  // Pengingat stok menipis/habis: tampil sekali sehari saat aplikasi dibuka.
+  setTimeout(maybeShowRestockNotice, 1300);
 }
 
 init();
