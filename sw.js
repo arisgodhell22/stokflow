@@ -1,5 +1,5 @@
 /* StokFlow Service Worker — app shell 100% offline */
-const CACHE_NAME = 'stokflow-shell-v1.0.0-10';
+const CACHE_NAME = 'stokflow-shell-v1.0.0-11';
 
 const APP_SHELL = [
   './',

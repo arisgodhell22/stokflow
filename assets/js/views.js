@@ -682,7 +682,7 @@ export function viewTransactions({ state, ui }) {
   const actions = `
     <button type="button" class="btn btn-secondary" data-action="open-opname" title="Hitung stok fisik dengan scan barcode beruntun">${icon('scan', 17)}Stok Opname</button>
     <button type="button" class="btn btn-secondary" data-action="open-tx-modal" data-type="adjust">${icon('sliders', 17)}Penyesuaian</button>
-    <button type="button" class="btn btn-primary" data-action="open-tx-picker" title="Catat barang masuk atau barang keluar">${icon('plus', 18)}Tambah Barang</button>`;
+    <button type="button" class="btn btn-primary" data-action="open-tx-modal" data-type="in" title="Catat barang masuk atau barang keluar">${icon('transactions', 18)}Catat Transaksi</button>`;
 
   const filterBar = `
     <div class="toolbar card toolbar-tx">
