@@ -682,8 +682,7 @@ export function viewTransactions({ state, ui }) {
   const actions = `
     <button type="button" class="btn btn-secondary" data-action="open-opname" title="Hitung stok fisik dengan scan barcode beruntun">${icon('scan', 17)}Stok Opname</button>
     <button type="button" class="btn btn-secondary" data-action="open-tx-modal" data-type="adjust">${icon('sliders', 17)}Penyesuaian</button>
-    <button type="button" class="btn btn-outline-warm" data-action="open-tx-modal" data-type="out">${icon('arrow-up-right', 17)}Barang Keluar</button>
-    <button type="button" class="btn btn-primary" data-action="open-tx-modal" data-type="in">${icon('arrow-down-left', 18)}Barang Masuk</button>`;
+    <button type="button" class="btn btn-primary" data-action="open-tx-picker" title="Catat barang masuk atau barang keluar">${icon('plus', 18)}Tambah Barang</button>`;
 
   const filterBar = `
     <div class="toolbar card toolbar-tx">

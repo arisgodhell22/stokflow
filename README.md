@@ -102,7 +102,7 @@ Setiap barang wajib memiliki **satu barcode unik** (tidak membedakan huruf besar
 
 ### Scan Barcode (Barang Masuk & Keluar)
 
-Tombol **Barang Masuk** dan **Barang Keluar** di topbar membuka formulir mode scan: barang mulai kosong dan fokus berada di kolom scan.
+Tombol **Catat** di topbar (dan tombol **Tambah Barang** di halaman Transaksi) membuka pemilih **Tambah Barang** berisi dua pilihan: **Barang Masuk** atau **Barang Keluar**. Keduanya membuka formulir mode scan: barang mulai kosong dan fokus berada di kolom scan.
 
 - **Cara scan:** fokuskan kursor ke kolom scan lalu scan dengan alat pembaca barcode USB/Bluetooth (yang bekerja seperti keyboard dan mengirim Enter), ketik barcode lalu tekan **Enter**, atau tekan tombol **Kamera** untuk memindai dengan kamera HP.
 - **Barang masuk:** scan barcode yang dikenal → barang otomatis terpilih dan fokus pindah ke kolom jumlah. Bila barcode **belum terdaftar**, aplikasi menawarkan **Tambah Barang** dengan barcode hasil scan sudah terisi dan fokus di *Nama Barang*; setelah disimpan, formulir barang masuk terbuka kembali dengan barang tersebut terpilih dan fokus di kolom jumlah.
@@ -235,7 +235,7 @@ Sinkronisasi menggabungkan data **per record** (barang, supplier, transaksi, pro
 - **Cari cepat:** kotak pencarian barang mencocokkan nama, kode, **barcode**, kategori, lokasi rak, catatan, dan **tahun pengadaan**. Pencarian transaksi juga mencocokkan barcode, kode, nama barang, nomor transaksi, dan pihak. Pencarian mengabaikan huruf besar/kecil dan tanda diakritik.
 - **Tautan langsung:** buka `http://localhost:4173/#/items?status=alert` untuk langsung melihat barang yang perlu restok, atau `#/reports?preset=all`.
 - **Dari dashboard:** klik kartu **Perlu restok** atau tautan *Lihat daftar* untuk melihat barang menipis/habis, lalu gunakan tombol **Masuk** pada barang untuk restok cepat.
-- **Pintasan di HP:** tombol **Masuk** / **Keluar** di kartu barang membuka formulir transaksi dengan barang sudah terpilih; tombol **Barang Masuk / Barang Keluar** di topbar membuka mode scan. Kolom tanggal dan formulir menyesuaikan ukuran layar.
+- **Pintasan di HP:** tombol **Masuk** / **Keluar** di kartu barang membuka formulir transaksi dengan barang sudah terpilih; tombol **Catat** di topbar membuka pilihan **Barang Masuk / Barang Keluar** mode scan. Kolom tanggal dan formulir menyesuaikan ukuran layar.
 - **Scan cepat:** di formulir barang masuk/keluar, cukup scan lalu tekan Enter — tidak perlu menyentuh layar. Untuk barang keluar, jumlah sudah terisi `1` sehingga satu kali Enter langsung menyimpan.
 - **Label harga:** cetak label tanpa harga untuk stiker rak, atau centang *Sertakan harga jual* untuk label display.
 - **Format angka & mata uang:** Rupiah (`Rp 5.769.000`), desimal memakai koma (`12,5`), tanggal dan hari dalam bahasa Indonesia.

@@ -829,8 +829,7 @@ function renderTopbar(routeChanged = false) {
       <div class="topbar-right">
         <span id="sync-badge" class="sync-badge${badge.className ? ` ${badge.className}` : ''}" title="${esc(badge.title)}"><i class="status-dot"></i>${esc(badge.text)}</span>
         <button type="button" class="btn btn-secondary btn-sm topbar-install" data-action="install-app" ${deferredInstallPrompt ? '' : 'hidden'}>${icon('download', 16)}<span>Install App</span></button>
-        <button type="button" class="btn btn-secondary btn-sm topbar-action" data-action="open-tx-modal" data-type="out" title="Catat barang keluar">${icon('arrow-up-right', 16)}<span>Barang Keluar</span></button>
-        <button type="button" class="btn btn-primary btn-sm topbar-action" data-action="open-tx-modal" data-type="in" title="Catat barang masuk">${icon('arrow-down-left', 16)}<span>Barang Masuk</span></button>
+        <button type="button" class="btn btn-primary btn-sm topbar-action topbar-add" data-action="open-tx-picker" title="Catat barang masuk atau keluar" aria-label="Catat barang masuk atau keluar">${icon('plus', 16)}<span>Catat</span></button>
       </div>
     </header>`;
 }
@@ -1542,6 +1541,42 @@ function txFormHTML(draft, state) {
       <button type="button" class="btn btn-secondary" data-modal-close>Batal</button>
       <button type="submit" class="btn ${submitClass}" id="tx-submit">${icon(submitIcon, 17)}${submitLabel}</button>
     </div>`;
+}
+
+function openTxPicker() {
+  const ctl = presentModal({
+    title: 'Tambah Barang',
+    subtitle: 'Mau barang masuk atau barang keluar?',
+    iconName: 'plus',
+    tone: 'forest',
+    size: 'sm',
+    initialFocus: '.tx-pick',
+    contentHTML: `
+      <div class="modal-body">
+        <div class="tx-picker" role="group" aria-label="Pilih jenis pencatatan stok">
+          <button type="button" class="tx-pick" data-pick="in">
+            <span class="tx-pick-icon tone-mint">${icon('arrow-down-left', 22)}</span>
+            <span class="tx-pick-copy"><strong>Barang Masuk</strong><small>Stok bertambah dari supplier atau pembelian.</small></span>
+            ${icon('chevron-right', 18)}
+          </button>
+          <button type="button" class="tx-pick" data-pick="out">
+            <span class="tx-pick-icon tone-amber">${icon('arrow-up-right', 22)}</span>
+            <span class="tx-pick-copy"><strong>Barang Keluar</strong><small>Stok berkurang untuk penjualan atau pemakaian.</small></span>
+            ${icon('chevron-right', 18)}
+          </button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" data-modal-close>Batal</button>
+      </div>`,
+  });
+  ctl.wrap.addEventListener('click', (event) => {
+    const pick = event.target.closest('[data-pick]');
+    if (!pick) return;
+    const type = pick.dataset.pick === 'out' ? 'out' : 'in';
+    ctl.close();
+    openTransactionModal(type);
+  });
 }
 
 function openTransactionModal(type = 'in', itemId = null, options = {}) {
@@ -2578,6 +2613,9 @@ async function handleActionClick(actionEl, event) {
       break;
     case 'restock-item':
       openTransactionModal('in', actionEl.dataset.id);
+      break;
+    case 'open-tx-picker':
+      openTxPicker();
       break;
     case 'open-tx-modal':
       openTransactionModal(actionEl.dataset.type || 'in', actionEl.dataset.item || null);
